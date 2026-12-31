@@ -1,11 +1,17 @@
 try:
     #import storage
     import storage
+    import gfx as ti_graphics
+    import formula
 except ImportError:
     # eat sh*t, Texas Instruments
     import STORAGE as storage
-import ti_graphics
+    import GFX as ti_graphics
+    import FORMULA as formula
+#import ti_graphics # rest in peace, ti_graphics, you were too slow for me
 import ti_sys # alias for ti_system, works too
+# ti_graphics functions referenced by this file, just planning
+ti_graphics_functions = ["setColor", "fillRect", "drawRect", "drawString"]
 sheet_name = "S" # such restrictive list name rules from texas instruments, grrr(5 characters and alnum only)
 fill = "" #start as blank obviously
 # main graphical application for users
@@ -57,7 +63,14 @@ def get_view():
     for c in range(o_c, o_c+cols):
         row = []
         for r in range(o_r, o_r+rows):
-            row.append(table[c][r] if c < len(table) and r < len(table[c]) else fill)
+            # actually, now i can hook into formula evaluation here if needed
+            data = table[c][r] if c < len(table) and r < len(table[c]) else fill
+            # so if it's a formula, get its value
+            if isinstance(data, str) and data.startswith("="):
+                evaled = engine.eval_cell(c, r, table)
+                row.append(evaled if evaled is not None else data) # i'll come back to you
+            else:
+                row.append(data)
         view.append(row)
     return view # i'll trust the autocomplete for now
 def diff(view1, view2):
@@ -87,8 +100,6 @@ def diff(view1, view2):
             if a != b:
                 dirty.append((c, r))
     return dirty
-def draw_headers():
-    pass # problem for future me
 def set_cell(c, r, val):
     # procedurally generate new columns if needed
     while len(table) <= c:
@@ -183,6 +194,8 @@ def update(force = False):
     o_view = current
     # don't forget selection
     o_s_c, o_s_r = s_c, s_r
+    ti_graphics.paint() # new function, flushes buffer
+    # i'll test on calculator before deciding whether or not to put it in update_cell or not
 
 
 #test 1
@@ -208,6 +221,7 @@ def draw_gutter():
         ti_graphics.setColor((0, 0, 0))
         ti_graphics.drawRect(0, y, gutter_w, cell_h)
         ti_graphics.drawString(str(r + 1), 2, y + 2)
+    ti_graphics.paint()
 
 def draw_header():
     ti_graphics.setColor((150, 150, 150))
@@ -220,6 +234,7 @@ def draw_header():
         x = i * cell_w + gutter_w
         ti_graphics.drawRect(x, 30, cell_w, header_h)
         ti_graphics.drawString(col_to_letter(c), x + 2, 32)
+    ti_graphics.paint()
 # asked ai about this, thought it was too simple to need ai, and did it myself lmao
 def draw_coords():
     label = col_to_letter(s_c) + str(s_r+1)
@@ -227,6 +242,7 @@ def draw_coords():
     ti_graphics.fillRect(0, 30, gutter_w, header_h)
     ti_graphics.setColor((0,0,0))
     ti_graphics.drawString(label, 2, 32)
+    ti_graphics.paint()
 
 
 
@@ -255,9 +271,9 @@ def draw_buf(writing=False):
     # border plus text
     ti_graphics.setColor((0,0,0))
     ti_graphics.drawRect(0,221, 300, 18)
-    ti_graphics.drawString(buf, 2, 223)
+    ti_graphics.drawString(buf+'|' if writing else buf, 2, 223)
     # now that I think about it, why not just put the text length validation here lmao, who cares if it's not drawing, it's called in the right place
-
+    ti_graphics.paint()
 
 
 # draw the input mode
@@ -274,7 +290,7 @@ def draw_mode():
         ti_graphics.drawString('1', 309, 226)
     if mode == input_type.second:
         ti_graphics.drawString('↑', 309, 226) # ehh, i think the os can render that glyph with extended chars
-
+    ti_graphics.paint()
 
 #debugging function
 def debug(msg):
@@ -283,7 +299,7 @@ def debug(msg):
     ti_graphics.fillRect(0,30,320,16) # all the way at the bottom
     ti_graphics.setColor((0,0,0))
     ti_graphics.drawString(msg, 0, 30)
-
+    # should it need paint? probably not, i won't bother
 class states:
     nav = 0
     edit = 1
@@ -363,6 +379,7 @@ class input_type:
 state = states.nav
 buf = table[s_c][s_r] # ehh, element A1 is always inited lol
 mode = input_type.num
+engine = formula.Engine()
 update(force=True) # initial draw
 draw_mode()
 draw_header()
@@ -455,3 +472,6 @@ while True:
             state = states.nav
             draw_buf() # get rid of cursor
             update()
+# Wait, this is huge, someone in the calculator community
+# finally leaked the secret sauce for fast graphics
+# i'll integrate it when I'm done with the formula part
